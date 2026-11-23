@@ -151,3 +151,8 @@ h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 32px; }
 .center h1 { font-size: 22px; }
 .center p { margin: 0; color: var(--muted); font-size: 15px; font-weight: 600; line-height: 1.5; }
+
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; }
+.chips.scroll::-webkit-scrollbar { display: none; }
+.chips.scroll .chip { white-space: nowrap; flex: none; }
+.tab { min-width: 0; }

@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, notify
 from .api import router
+from .ombor import router as ombor_router
 from .db import init_db
 from .services import BusinessError
 
@@ -50,6 +51,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Shoira filial hisobi", lifespan=lifespan)
 app.include_router(router)
+app.include_router(ombor_router)
 
 
 @app.exception_handler(BusinessError)

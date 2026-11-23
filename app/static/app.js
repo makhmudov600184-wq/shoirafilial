@@ -18,7 +18,8 @@
 
   var S = {
     me: null, view: 'home', today: null, days: null, day: null, report: null,
-    period: '7d', branchId: null, showAll: false, entry: null, close: null, modal: null, busy: false
+    period: '7d', branchId: null, showAll: false, entry: null, close: null, modal: null, busy: false,
+    om: null, omCat: 0, omQ: '', omMove: null, omNew: null, omHist: null
   };
 
   /* ---------- helpers ---------- */
@@ -51,6 +52,8 @@
     lock: '<path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
     warn: '<path d="M12 7v6M12 17v.01"/>',
+    box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     file: '<path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z"/><path d="M14 3v4h4"/>'
   };
   function ic(name, size, sw) {
@@ -117,7 +120,7 @@
   }
 
   function tabs(active) {
-    var items = [['home', 'Bugun', 'home'], ['history', 'Tarix', 'clock']];
+    var items = [['home', 'Bugun', 'home'], ['ombor', 'Ombor', 'box'], ['history', 'Tarix', 'clock']];
     if (S.me.role === 'owner') items.push(['report', 'Hisobot', 'chart']);
     return '<nav class="tabs" aria-label="Bo‘limlar"><div class="in">' + items.map(function (it) {
       return '<button class="tab' + (it[0] === active ? ' on' : '') + '" data-a="tab" data-v="' + it[0] + '"><span class="pillic">' + ic(it[2], 22) + '</span>' + it[1] + '</button>';
@@ -311,8 +314,151 @@
     return h + '</div>' + tabs('report');
   }
 
+
+  /* ---------- ombor ---------- */
+  function allProducts() {
+    var out = [];
+    (S.om ? S.om.categories : []).forEach(function (c) {
+      c.products.forEach(function (p) { out.push({ id: p.id, name: p.name, unit: p.unit, stock: p.stock, min_stock: p.min_stock, low: p.low, cat: c.name, cat_id: c.id }); });
+    });
+    return out;
+  }
+  function findProduct(id) {
+    var a = allProducts();
+    for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+    return null;
+  }
+
+  function viewOmbor() {
+    var owner = S.me.role === 'owner';
+    var h = '<div class="screen"><div class="top"><div class="l"><span class="eyebrow">' + esc(S.me.branch.name) + '</span><h1>Ombor</h1></div>' +
+      '<button class="pill" data-a="omHist">' + ic('clock', 14, 2.4) + 'Harakatlar</button></div>';
+    if (!S.om) return h + '<div class="empty">Yuklanmoqda…</div></div>' + tabs('ombor');
+    var o = S.om;
+    if (o.low.length) {
+      h += '<div class="diff bad"><span class="ic">' + ic('warn', 20, 2.4) + '</span><div><b>' + o.low.length + ' ta tovar kam qoldi</b><span>' +
+        esc(o.low.slice(0, 3).map(function (p) { return p.name; }).join(', ')) + (o.low.length > 3 ? ' va boshqalar' : '') + '</span></div></div>';
+    }
+    h += '<div class="chips scroll"><button class="chip' + (S.omCat === 0 ? ' on' : '') + '" data-a="omCat" data-id="0">Hammasi</button>' +
+      o.categories.map(function (c) { return '<button class="chip' + (S.omCat === c.id ? ' on' : '') + '" data-a="omCat" data-id="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div>';
+    h += '<input class="text" data-i="omq" type="search" autocomplete="off" placeholder="Tovar qidirish" value="' + esc(S.omQ) + '">';
+    h += '<div id="omList">' + omListHtml() + '</div>';
+    h += '<button class="btn ghost" data-a="omNewProduct">' + ic('plus', 18, 2.4) + 'Yangi tovar qo‘shish</button>';
+    if (owner) {
+      h += '<div class="card pad"><label class="kv" style="align-items:center"><span style="flex:1;color:var(--ink)">Xaridni kassaga avtomatik yozish<br><small style="color:var(--muted);font-weight:600">Kirimda narx kiritilsa, “Chiqim” bo‘lib kassaga tushadi</small></span>' +
+        '<input type="checkbox" data-i="autokassa" style="width:24px;height:24px"' + (o.auto_kassa ? ' checked' : '') + '></label></div>';
+    }
+    return h + '</div>' + tabs('ombor');
+  }
+
+  function omListHtml() {
+    var q = S.omQ.trim().toLowerCase();
+    var cats = S.om.categories.filter(function (c) { return S.omCat === 0 || c.id === S.omCat; });
+    var html = '', n = 0;
+    cats.forEach(function (c) {
+      var ps = c.products.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) >= 0; });
+      if (!ps.length) return;
+      n += ps.length;
+      html += '<div class="sec"><div class="sec-h"><span>' + esc(c.name) + '</span></div><div class="card">' + ps.map(function (p) {
+        return '<button class="row" data-a="omOpen" data-id="' + p.id + '"><span class="mid"><span class="t">' + esc(p.name) + '</span>' +
+          '<span class="m">' + (p.min_stock ? 'Minimum ' + p.min_stock + ' ' + esc(p.unit) : esc(p.unit)) + '</span></span>' +
+          '<span class="amt num ' + (p.low ? 'out' : '') + '">' + money(p.stock) + ' <small style="font-weight:600;color:var(--muted)">' + esc(p.unit) + '</small></span></button>';
+      }).join('') + '</div></div>';
+    });
+    return html || '<div class="card pad"><div class="empty">Tovar topilmadi.<br>Pastdagi tugma bilan yangi tovar qo‘shing.</div></div>';
+  }
+
+  function omMoveValid() {
+    var m = S.omMove;
+    return +digits(m.qty) > 0;
+  }
+  function omMoveBtn() {
+    var m = S.omMove, n = +digits(m.qty);
+    return 'Saqlash' + (n > 0 ? ' · ' + money(n) + ' ' + m.product.unit : '');
+  }
+  function omReasons() { return S.omMove.kind === 'kirim' ? S.om.in_reasons : S.om.out_reasons; }
+
+  function omCostHtml() {
+    var m = S.omMove;
+    if (!(m.kind === 'kirim' && m.reason === 'Xarid')) return '';
+    var h = '<div class="sec"><label class="label" for="omcost">Jami narxi <small>(ixtiyoriy)</small></label><input id="omcost" class="text" data-i="omcost" type="text" inputmode="numeric" autocomplete="off" placeholder="0 so‘m" value="' + esc(m.cost ? money(+digits(m.cost)) : '') + '">';
+    if (S.om.auto_kassa) {
+      h += '<div class="info">' + ic('info', 18) + '<span>Narx kiritilsa, kassaga “Chiqim” bo‘lib yoziladi. Buning uchun kun ochiq bo‘lishi kerak.</span></div>' +
+        '<div class="methods">' + S.me.methods.map(function (x) { return '<button class="' + (m.method === x ? 'on' : '') + '" data-a="omMethod" data-m="' + x + '">' + x + '</button>'; }).join('') + '</div>';
+    }
+    return h + '</div>';
+  }
+
+  function viewOmMove() {
+    var m = S.omMove, p = m.product;
+    var h = '<div class="screen no-tab"><div class="backrow"><button class="round" data-a="tab" data-v="ombor" aria-label="Orqaga">' + ic('back', 22) + '</button><div class="top"><div class="l"><span class="eyebrow">' + esc(p.cat) + '</span><h1>' + esc(p.name) + '</h1></div></div></div>';
+    h += '<div class="card pad"><div class="kv"><span>Hozirgi qoldiq</span><b class="num">' + money(p.stock) + ' ' + esc(p.unit) + '</b></div>' +
+      (p.min_stock ? '<div class="kv"><span>Minimal qoldiq</span><b class="num">' + money(p.min_stock) + ' ' + esc(p.unit) + '</b></div>' : '') + '</div>';
+    h += '<div class="seg"><button class="' + (m.kind === 'kirim' ? 'on in' : '') + '" data-a="omKind" data-k="kirim">' + ic('in', 18, 2.4) + 'Kirim</button>' +
+      '<button class="' + (m.kind === 'chiqim' ? 'on out' : '') + '" data-a="omKind" data-k="chiqim">' + ic('out', 18, 2.4) + 'Chiqim</button></div>';
+    h += '<div class="field"><label for="omqty">Soni</label><div class="inline"><input id="omqty" data-i="omqty" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(m.qty ? money(+digits(m.qty)) : '') + '"><span class="unit">' + esc(p.unit) + '</span></div></div>';
+    h += '<div class="sec"><span class="label">Sababi</span><div class="chips">' + omReasons().map(function (r) { return '<button class="chip' + (m.reason === r ? ' on' : '') + '" data-a="omReason" data-r="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div></div>';
+    h += '<div id="omCostBox">' + omCostHtml() + '</div>';
+    h += '<div class="sec"><label class="label" for="omnote">Izoh <small>(ixtiyoriy)</small></label><input id="omnote" class="text" data-i="omnote" type="text" maxlength="200" autocomplete="off" value="' + esc(m.note) + '"></div>';
+    h += '<button class="link" data-a="omCountOpen" style="text-align:left">Qoldiqni sanab to‘g‘rilash</button>';
+    h += '<div class="grow"><button id="omSave" class="btn" data-a="omSave"' + (omMoveValid() ? '' : ' disabled') + '>' + ic('check', 20, 2.4) + '<span id="omSaveLbl">' + omMoveBtn() + '</span></button></div></div>';
+    return h;
+  }
+
+  function viewOmNew() {
+    var n = S.omNew;
+    var h = '<div class="screen no-tab"><div class="backrow"><button class="round" data-a="tab" data-v="ombor" aria-label="Orqaga">' + ic('back', 22) + '</button><h1>Yangi tovar</h1></div>';
+    h += '<div class="sec"><span class="label">Turi</span><div class="chips">' + S.om.categories.map(function (c) { return '<button class="chip' + (n.cat === c.id ? ' on' : '') + '" data-a="omNewCat" data-id="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
+      (S.me.role === 'owner' ? '<button class="link" data-a="omAddCat" style="text-align:left">+ Yangi tur qo‘shish</button>' : '') + '</div>';
+    h += '<div class="sec"><label class="label" for="omnm">Tovar nomi</label><input id="omnm" class="text" data-i="omnm" type="text" maxlength="100" autocomplete="off" placeholder="Masalan: Qizil atirgul" value="' + esc(n.name) + '"></div>';
+    h += '<div class="sec"><span class="label">O‘lchov birligi</span><div class="chips">' + S.om.units.map(function (u) { return '<button class="chip' + (n.unit === u ? ' on' : '') + '" data-a="omNewUnit" data-u="' + esc(u) + '">' + esc(u) + '</button>'; }).join('') + '</div></div>';
+    h += '<div class="sec"><label class="label" for="omnmin">Minimal qoldiq <small>(shundan kam bo‘lsa ogohlantiradi)</small></label><input id="omnmin" class="text" data-i="omnmin" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="' + esc(n.min) + '"></div>';
+    h += '<div class="grow"><button id="omNewSave" class="btn" data-a="omNewSave"' + (n.cat && n.name.trim() ? '' : ' disabled') + '>' + ic('check', 20, 2.4) + 'Saqlash</button></div></div>';
+    return h;
+  }
+
+  function viewOmHist() {
+    var owner = S.me.role === 'owner';
+    var h = '<div class="screen no-tab"><div class="backrow"><button class="round" data-a="tab" data-v="ombor" aria-label="Orqaga">' + ic('back', 22) + '</button><h1>Harakatlar</h1></div>';
+    if (!S.omHist) return h + '<div class="empty">Yuklanmoqda…</div></div>';
+    h += '<div class="card">' + (S.omHist.length ? S.omHist.map(function (m) {
+      var plus = m.qty > 0;
+      var inner = '<span class="ic ' + (plus ? 'in' : 'out') + '">' + ic(plus ? 'in' : 'out') + '</span><span class="mid"><span class="t">' + esc(m.product) + '</span><span class="m">' +
+        esc(m.reason) + ' · ' + esc(m.time) + (m.by ? ' · ' + esc(m.by) : '') + (m.linked ? ' · kassada' : '') + (m.voided ? ' · bekor qilingan' : '') + '</span></span>' +
+        '<span class="amt num ' + (plus ? 'in' : 'out') + '">' + (plus ? '+' : '−') + money(Math.abs(m.qty)) + ' ' + esc(m.unit) + '</span>';
+      var cls = 'row' + (m.voided ? ' void' : '');
+      if (owner && !m.voided && m.kind !== 'sanash') return '<button class="' + cls + '" data-a="omVoid" data-id="' + m.id + '" aria-label="Harakatni bekor qilish">' + inner + '</button>';
+      return '<div class="' + cls + '">' + inner + '</div>';
+    }).join('') : '<div class="empty">Hali harakat yo‘q.</div>') + '</div>';
+    if (owner && S.omHist.length) h += '<div class="hint">Bekor qilish uchun harakat ustiga bosing</div>';
+    return h + '</div>';
+  }
+
+  function omCountModal() {
+    var c = S.modal.count, p = c.product;
+    return '<div class="scrim" data-a="closeModal"><div class="sheet" role="dialog" aria-modal="true" aria-label="Sanash"><h2>Qoldiqni sanash</h2>' +
+      '<p class="hint" style="text-align:left;margin:0">' + esc(p.name) + ': tizimda ' + money(p.stock) + ' ' + esc(p.unit) + '. Haqiqatda nechta bor?</p>' +
+      '<input id="omcnt" class="text" data-i="omcnt" type="text" inputmode="numeric" autocomplete="off" placeholder="Soni" value="' + esc(c.val) + '">' +
+      '<button class="btn" data-a="omCountSave">Saqlash</button><button class="btn ghost" data-a="closeModal">Bekor</button></div></div>';
+  }
+
+  function omVoidModal() {
+    return '<div class="scrim" data-a="closeModal"><div class="sheet" role="dialog" aria-modal="true" aria-label="Harakatni bekor qilish"><h2>Harakatni bekor qilish</h2>' +
+      '<p class="hint" style="text-align:left;margin:0">Ombor qoldig‘i qaytariladi. Kassaga bog‘langan yozuv bo‘lsa, u ham bekor qilinadi.</p>' +
+      '<button class="btn" data-a="omVoidConfirm" style="background:var(--out)">Bekor qilish</button><button class="btn ghost" data-a="closeModal">Yo‘q</button></div></div>';
+  }
+
+  function omCatModal() {
+    return '<div class="scrim" data-a="closeModal"><div class="sheet" role="dialog" aria-modal="true" aria-label="Yangi tur"><h2>Yangi tur</h2>' +
+      '<input id="omcat" class="text" data-i="omcat" type="text" maxlength="60" autocomplete="off" placeholder="Masalan: Idishlar" value="' + esc(S.modal.newCat.name) + '">' +
+      '<button class="btn" data-a="omCatSave">Saqlash</button><button class="btn ghost" data-a="closeModal">Bekor</button></div></div>';
+  }
+
   function modalHtml() {
     if (!S.modal) return '';
+    if (S.modal.count) return omCountModal();
+    if (S.modal.voidMove) return omVoidModal();
+    if (S.modal.newCat) return omCatModal();
     return '<div class="scrim" data-a="closeModal"><div class="sheet" role="dialog" aria-modal="true" aria-label="Yozuvni bekor qilish"><h2>Yozuvni bekor qilish</h2>' +
       '<p class="hint" style="text-align:left;margin:0">Yozuv o‘chmaydi, belgilanadi va hisobga kirmaydi.</p>' +
       '<input id="vreason" class="text" data-i="vreason" type="text" maxlength="200" placeholder="Sababi (ixtiyoriy)" value="' + esc(S.modal.reason) + '">' +
@@ -326,6 +472,10 @@
     else if (v === 'history') html = viewHistory();
     else if (v === 'day') html = viewDay();
     else if (v === 'report') html = viewReport();
+    else if (v === 'ombor') html = viewOmbor();
+    else if (v === 'omMove') html = viewOmMove();
+    else if (v === 'omNew') html = viewOmNew();
+    else if (v === 'omHist') html = viewOmHist();
     else html = viewHome();
     $app.innerHTML = html + modalHtml();
     window.scrollTo(0, 0);
@@ -341,6 +491,14 @@
     if (view === 'history') {
       S.days = null; render();
       return api('/days' + qs('limit=30')).then(function (d) { S.days = d; render(); }).catch(function (e) { toast(e.message, true); });
+    }
+    if (view === 'ombor') {
+      if (!S.om) render();
+      return api('/ombor' + qs()).then(function (o) { S.om = o; render(); }).catch(function (e) { toast(e.message, true); });
+    }
+    if (view === 'omHist') {
+      S.omHist = null; render();
+      return api('/ombor/moves' + qs('limit=60')).then(function (m) { S.omHist = m; render(); }).catch(function (e) { toast(e.message, true); });
     }
     if (view === 'report') {
       S.report = null; render();
@@ -417,6 +575,73 @@
     openDayDetail: function (el) {
       return guard(api('/days/' + el.dataset.id)).then(function (d) { S.day = d; S.view = 'day'; render(); });
     },
+
+    omCat: function (el) { S.omCat = +el.dataset.id; render(); },
+    omHist: function () { go('omHist'); },
+    omOpen: function (el) {
+      var p = findProduct(+el.dataset.id);
+      if (!p) return;
+      S.omMove = { product: p, kind: 'kirim', reason: 'Xarid', qty: '', cost: '', method: 'Naqd', note: '' };
+      S.view = 'omMove'; render();
+      var i = document.getElementById('omqty'); if (i) i.focus();
+    },
+    omKind: function (el) {
+      var m = S.omMove; m.kind = el.dataset.k; m.reason = m.kind === 'kirim' ? 'Xarid' : 'Sotuv'; m.cost = ''; render();
+    },
+    omReason: function (el) { S.omMove.reason = el.dataset.r; render(); },
+    omMethod: function (el) { S.omMove.method = el.dataset.m; render(); },
+    omSave: function () {
+      var m = S.omMove, cost = +digits(m.cost);
+      var body = { product_id: m.product.id, kind: m.kind, reason: m.reason, qty: +digits(m.qty), note: m.note };
+      if (m.kind === 'kirim' && m.reason === 'Xarid' && cost > 0) { body.cost = cost; body.method = m.method; }
+      busyRun(function () {
+        return guard(api('/ombor/moves' + qs(), { method: 'POST', body: body })).then(function (r) {
+          toast(r.linked ? 'Saqlandi va kassaga yozildi' : 'Saqlandi');
+          return go('ombor');
+        });
+      });
+    },
+    omCountOpen: function () { S.modal = { count: { product: S.omMove.product, val: '' } }; render(); var i = document.getElementById('omcnt'); if (i) i.focus(); },
+    omCountSave: function () {
+      var c = S.modal.count;
+      if (c.val === '') return;
+      busyRun(function () {
+        return guard(api('/ombor/count' + qs(), { method: 'POST', body: { product_id: c.product.id, counted: +digits(c.val) } })).then(function (r) {
+          S.modal = null; toast(r.changed ? 'Qoldiq to‘g‘rilandi' : 'Qoldiq to‘g‘ri'); return go('ombor');
+        });
+      });
+    },
+    omNewProduct: function () { S.omNew = { cat: S.omCat || 0, name: '', unit: 'dona', min: '' }; S.view = 'omNew'; render(); },
+    omNewCat: function (el) { S.omNew.cat = +el.dataset.id; render(); },
+    omNewUnit: function (el) { S.omNew.unit = el.dataset.u; render(); },
+    omAddCat: function () { S.modal = { newCat: { name: '' } }; render(); var i = document.getElementById('omcat'); if (i) i.focus(); },
+    omCatSave: function () {
+      var name = S.modal.newCat.name;
+      if (!name.trim()) return;
+      busyRun(function () {
+        return guard(api('/ombor/categories', { method: 'POST', body: { name: name } })).then(function (r) {
+          S.modal = null;
+          return api('/ombor' + qs()).then(function (o) { S.om = o; S.omNew.cat = r.id; render(); });
+        });
+      });
+    },
+    omNewSave: function () {
+      var n = S.omNew;
+      busyRun(function () {
+        return guard(api('/ombor/products', { method: 'POST', body: { category_id: n.cat, name: n.name, unit: n.unit, min_stock: +digits(n.min) } })).then(function () {
+          toast('Tovar qo‘shildi'); S.omCat = n.cat; return go('ombor');
+        });
+      });
+    },
+    omVoid: function (el) { S.modal = { voidMove: +el.dataset.id }; render(); },
+    omVoidConfirm: function () {
+      var id = S.modal.voidMove;
+      busyRun(function () {
+        return guard(api('/ombor/moves/' + id + '/void', { method: 'POST' })).then(function () {
+          S.modal = null; toast('Harakat bekor qilindi'); return go('omHist');
+        });
+      });
+    },
     period: function (el) { S.period = el.dataset.p; go('report'); },
     export: function () {
       var r = S.report;
@@ -461,12 +686,37 @@
       Array.prototype.forEach.call(chips, function (c) { c.classList.toggle('on', c.dataset.n === el.value); });
     } else if (k === 'cnote') {
       S.close.note = el.value; updateCloseUI();
+    } else if (k === 'omq') {
+      S.omQ = el.value; var l = document.getElementById('omList'); if (l) l.innerHTML = omListHtml();
+    } else if (k === 'omqty') {
+      var q = digits(el.value).slice(0, 7); el.value = q ? money(+q) : ''; S.omMove.qty = q;
+      var b = document.getElementById('omSave'), lb = document.getElementById('omSaveLbl');
+      if (b) b.disabled = !omMoveValid(); if (lb) lb.textContent = omMoveBtn();
+    } else if (k === 'omcost') {
+      var c2 = digits(el.value).slice(0, 10); el.value = c2 ? money(+c2) : ''; S.omMove.cost = c2;
+    } else if (k === 'omnote') {
+      S.omMove.note = el.value;
+    } else if (k === 'omcnt') {
+      var c3 = digits(el.value).slice(0, 7); el.value = c3 ? money(+c3) : ''; S.modal.count.val = c3;
+    } else if (k === 'omcat') {
+      S.modal.newCat.name = el.value;
+    } else if (k === 'omnm') {
+      S.omNew.name = el.value; var sb = document.getElementById('omNewSave'); if (sb) sb.disabled = !(S.omNew.cat && S.omNew.name.trim());
+    } else if (k === 'omnmin') {
+      var c4 = digits(el.value).slice(0, 7); el.value = c4; S.omNew.min = c4;
     } else if (k === 'vreason') {
       S.modal.reason = el.value;
     }
   });
 
   document.addEventListener('change', function (ev) {
+    if (ev.target.dataset && ev.target.dataset.i === 'autokassa') {
+      var on = ev.target.checked;
+      api('/ombor/settings', { method: 'POST', body: { auto_kassa: on } }).then(function () {
+        S.om.auto_kassa = on; toast(on ? 'Xaridlar kassaga yoziladi' : 'Xaridlar kassaga yozilmaydi');
+      }).catch(function (e) { ev.target.checked = !on; toast(e.message, true); });
+      return;
+    }
     if (ev.target.dataset && ev.target.dataset.i === 'branch') {
       S.branchId = +ev.target.value;
       go('report');

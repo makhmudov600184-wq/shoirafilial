@@ -28,3 +28,7 @@ TZ = ZoneInfo("Asia/Tashkent")
 METHODS = ["Naqd", "Karta", "Click", "Payme"]
 KINDS = ["kirim", "chiqim"]
 INIT_DATA_MAX_AGE = 24 * 60 * 60
+
+UNITS = ["dona", "bog'", "quti", "kg", "metr"]
+OUT_REASONS = ["Sotuv", "Buketga ishlatildi", "Brak / sinish", "Muddati o'tdi", "Boshqa"]
+IN_REASONS = ["Xarid", "Qaytarildi", "Boshqa"]
