@@ -167,3 +167,26 @@ def test_reports_days_export(client):
     assert notify.bot.docs and notify.bot.docs[0][0] == 111 and notify.bot.docs[0][1].endswith(".xlsx")
     assert client.post("/api/export", headers=h, json={"start": today, "end": today}).status_code == 403
     assert client.post("/api/export", headers=H(111), json={"start": today, "end": "2020-01-01"}).status_code == 400
+
+
+def test_day_survives_midnight(client):
+    import asyncio
+    from datetime import date, timedelta
+    from sqlalchemy import update
+    from app.db import Day, SessionLocal
+    r = client.post("/api/day/open", headers=H(222))
+    assert r.status_code == 200, r.text
+    async def back():
+        async with SessionLocal() as s:
+            await s.execute(update(Day).values(date=date.today() - timedelta(days=2)))
+            await s.commit()
+    asyncio.run(back())
+    t = client.get("/api/today", headers=H(222)).json()
+    assert t["day"] and t["stale"] is False
+    r = client.post("/api/entries", headers=H(222), json={"kind": "kirim", "method": "Naqd", "amount": 1000, "note": "yarim tundan keyin"})
+    assert r.status_code == 200, r.text
+    assert client.post("/api/day/open", headers=H(222)).status_code == 400
+    r = client.post("/api/day/close", headers=H(222), json={"actual_cash": 1000, "diff_note": ""})
+    assert r.status_code == 200, r.text
+    t = client.get("/api/today", headers=H(222)).json()
+    assert t["day"] is None and t["closed_today"] is not None

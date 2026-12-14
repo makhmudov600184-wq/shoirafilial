@@ -156,3 +156,19 @@ h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .chips.scroll::-webkit-scrollbar { display: none; }
 .chips.scroll .chip { white-space: nowrap; flex: none; }
 .tab { min-width: 0; }
+
+/* kompyuter (keng ekran) */
+@media (min-width: 900px) {
+  #app { max-width: 1040px; }
+  .screen { padding: 32px 40px calc(104px + env(safe-area-inset-bottom)); gap: 20px; }
+  .tabs .in { max-width: 1040px; padding-left: 40px; padding-right: 40px; }
+  .tab { flex-direction: row; justify-content: center; gap: 10px; font-size: 14px; }
+  .scrim { align-items: center; }
+  .sheet { max-width: 520px; border-radius: 28px; padding: 28px; }
+  .toast { bottom: 110px; }
+  .top h1 { font-size: 30px; }
+}
+@media (min-width: 1200px) {
+  #app { max-width: 1200px; }
+  .tabs .in { max-width: 1200px; }
+}

@@ -81,10 +81,15 @@ async def today(
         names = await services.user_names(s, {e.created_by for e in entries})
         out["day"] = services.day_dict(day, services.totals(entries))
         out["entries"] = [services.entry_dict(e, names) for e in entries]
-        out["stale"] = day.date != services.today_local()
+        # Ish kuni soatga bog'liq emas: yopilmaguncha ochiq turadi (00:00 dan o'tsa ham)
     else:
-        q = select(Day).where(Day.branch_id == branch.id, Day.date == services.today_local()).limit(1)
+        q = select(Day).where(Day.branch_id == branch.id, Day.status == "closed").order_by(Day.id.desc()).limit(1)
         closed = (await s.execute(q)).scalar_one_or_none()
+        if closed and not (
+            closed.date == services.today_local()
+            or (closed.closed_at and services.to_local(closed.closed_at).date() == services.today_local())
+        ):
+            closed = None
         if closed:
             entries = await services.entries_of_day(s, closed.id)
             out["closed_today"] = services.day_dict(closed, services.totals(entries))

@@ -3,7 +3,7 @@
 
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
-    try { tg.ready(); tg.expand(); tg.setHeaderColor('#F3F5F2'); tg.setBackgroundColor('#F3F5F2'); } catch (e) {}
+    try { tg.ready(); tg.expand(); if (/^(tdesktop|macos|weba|webk|web|unknown)$/.test(tg.platform || '') && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0') && !tg.isFullscreen) tg.requestFullscreen(); tg.setHeaderColor('#F3F5F2'); tg.setBackgroundColor('#F3F5F2'); } catch (e) {}
   }
   var INIT = tg ? tg.initData : '';
   var $app = document.getElementById('app');
@@ -150,23 +150,21 @@
   function viewHome() {
     var t = S.today, d = t.day, c = t.closed_today, owner = S.me.role === 'owner';
     var pill;
-    if (d && t.stale) pill = '<span class="pill warn"><i></i>Yopilmagan kun</span>';
-    else if (d) pill = '<span class="pill in"><i></i>Ochiq · ' + esc(d.opened_at) + '</span>';
+    if (d) pill = '<span class="pill in"><i></i>Ochiq · ' + esc(d.opened_at) + '</span>';
     else if (c) pill = '<span class="pill"><i></i>Yopilgan · ' + esc(c.closed_at) + '</span>';
     else pill = '<span class="pill"><i></i>Hali ochilmagan</span>';
     var h = '<div class="screen"><div class="top"><div class="l"><span class="eyebrow">' + esc(t.branch.name) +
-      '</span><h1>Bugun, ' + dm(t.today) + '</h1></div>' + pill + '</div>';
+      '</span><h1>' + (d && d.date !== t.today ? dm(d.date) + ' kuni' : 'Bugun, ' + dm(t.today)) + '</h1></div>' + pill + '</div>';
 
     if (d) {
       var tot = d.totals;
-      if (t.stale) {
-        h += '<div class="diff bad"><span class="ic">' + ic('warn', 20, 2.4) + '</span><div><b>' + dm(d.date) +
-          ' kuni yopilmagan</b><span>Avval uni yoping, so‘ng yangi kun oching.</span></div></div>';
+      if (d.date !== t.today) {
+        h += '<div class="info">' + ic('info', 18) + '<span>' + dm(d.date) + ' kuni ochilgan. Kun yopilmaguncha davom etadi.</span></div>';
       }
       h += '<div class="hero"><div><div class="lbl">Kassadagi naqd pul (kutilgan)</div><div><span class="big num">' + money(tot.expected_cash) +
         '</span><span class="unit">so‘m</span></div></div><div class="stats"><div><small>Jami kirim</small><b class="k num">+' + money(tot.kirim) +
         '</b></div><div><small>Jami chiqim</small><b class="c num">−' + money(tot.chiqim) + '</b></div></div></div>';
-      if (!t.stale) {
+      {
         h += '<div class="actions"><button class="act in" data-a="newEntry" data-k="kirim"><span class="ic">' + ic('in') + '</span>Kirim</button>' +
           '<button class="act out" data-a="newEntry" data-k="chiqim"><span class="ic">' + ic('out') + '</span>Chiqim</button></div>';
       }

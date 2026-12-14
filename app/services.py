@@ -105,11 +105,7 @@ async def open_day_of(s: AsyncSession, branch_id: int) -> Day | None:
 async def open_day(s: AsyncSession, user: User, branch_id: int) -> Day:
     current = await open_day_of(s, branch_id)
     if current:
-        if current.date == today_local():
-            raise BusinessError("Bugungi kun allaqachon ochiq")
-        raise BusinessError(
-            f"Avval {current.date.strftime('%d.%m.%Y')} kunini yoping, so'ng yangi kun oching"
-        )
+        raise BusinessError("Kun allaqachon ochiq. Yangi kun ochish uchun avval uni yoping")
     already = (
         await s.execute(select(Day).where(Day.branch_id == branch_id, Day.date == today_local()).limit(1))
     ).scalar_one_or_none()
