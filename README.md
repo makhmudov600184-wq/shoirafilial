@@ -48,3 +48,6 @@ pip install -r requirements.txt
 python -m pytest tests
 uvicorn app.main:app --reload
 ```
+
+## Ish kuni
+Kun faqat "Kunni yopish" bosilganda yopiladi. Soat 00:00 dan o'tsa ham ochiq kun davom etadi.
